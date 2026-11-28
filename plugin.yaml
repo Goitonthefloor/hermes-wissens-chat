@@ -1,0 +1,8 @@
+name: wissens-chat
+manifest_version: 1
+version: "1.0.0"
+description: "Wissensdatenbank im Desktop: Markdown-Notizen durchsuchen und je Thema einen Chat öffnen."
+author: Rolf Greger
+license: MIT
+requires_hermes: ">=0.21.5"
+
