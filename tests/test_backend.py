@@ -39,8 +39,21 @@ def root(tmp_path, monkeypatch):
     (tmp_path / ".secret.md").write_text("# Geheim\n", encoding="utf-8")
     (tmp_path / ".cache").mkdir()
     (tmp_path / ".cache" / "x.md").write_text("# x\n", encoding="utf-8")
-    monkeypatch.setattr(plugin_api, "ROOT", tmp_path)
+    # hidden path part: served only if the path-confinement checks regress
+    (tmp_path / ".private").mkdir()
+    (tmp_path / ".private" / "x.md").write_text("# privat\n", encoding="utf-8")
+    monkeypatch.setattr(plugin_api, "_profile_root", lambda: tmp_path)
     return tmp_path
+
+
+def _can_symlink(tmp_path):
+    try:
+        probe = tmp_path / "_probe"
+        probe.symlink_to(tmp_path)
+        probe.unlink()
+        return True
+    except (OSError, NotImplementedError):
+        return False
 
 
 # ---------------------------------------------------------------- /list
@@ -53,15 +66,27 @@ def test_list_groups_and_counts(root):
     assert data["root"] == str(root)
     groups = data["groups"]
     assert "netzwerk" in groups and "hermes" in groups
-    assert "netzwerk" in groups and "hermes" in groups
     assert "Übersicht" in groups  # root-level notes
     assert len(groups["netzwerk"]) == 1
     assert groups["netzwerk"][0]["title"] == "Netzwerk"
     assert groups["netzwerk"][0]["path"] == "netzwerk/README.md"
-    # hidden and non-md files must never appear
+    # hidden files, hidden dirs and non-md files must never appear
     titles = [n["title"] for g in groups.values() for n in g]
     assert "Geheim" not in titles
+    assert "privat" not in titles
     assert "notes" not in titles
+
+
+def test_list_skips_symlinked_note(root):
+    """A symlinked .md pointing elsewhere must not be listed."""
+    if not _can_symlink(root):
+        pytest.skip("symlinks not available here")
+    target = root / "top.md"
+    (root / "outlink.md").symlink_to(target)
+    r = client.get("/list")
+    assert r.status_code == 200
+    paths = [n["path"] for g in r.json()["groups"].values() for n in g]
+    assert "outlink.md" not in paths
 
 
 # -------------------------------------------------------------- /search
@@ -120,6 +145,11 @@ def test_note_hidden_rejected(root):
     r = client.get("/note", params={"path": ".secret.md"})
     assert r.status_code == 404
 
+def test_note_hidden_dir_rejected(root):
+    """Any dot-prefixed path part is rejected, not just a hidden file name."""
+    r = client.get("/note", params={"path": ".private/x.md"})
+    assert r.status_code == 404
+
 def test_note_traversal_rejected(root):
     r = client.get("/note", params={"path": "../README.md"})
     assert r.status_code == 400
@@ -135,39 +165,55 @@ def test_note_absolute_path_rejected(root):
     assert r.status_code == 400
 
 def test_note_symlink_rejected(root):
+    if not _can_symlink(root):
+        pytest.skip("symlinks not available here")
     target = root / "top.md"
     link = root / "link.md"
-    try:
-        link.symlink_to(target)
-    except (OSError, NotImplementedError):
-        pytest.skip("symlinks not available here")
+    link.symlink_to(target)
     r = client.get("/note", params={"path": "link.md"})
     assert r.status_code == 400
 
 def test_note_symlink_escape_rejected(root, tmp_path):
+    if not _can_symlink(root):
+        pytest.skip("symlinks not available here")
     outside = tmp_path / "outside.md"
     outside.write_text("raus\n", encoding="utf-8")
     link = root / "esc.md"
-    try:
-        link.symlink_to(outside)
-    except (OSError, NotImplementedError):
-        pytest.skip("symlinks not available here")
+    link.symlink_to(outside)
     r = client.get("/note", params={"path": "esc.md"})
     assert r.status_code == 400
 
 
-# ------------------------------------------------------------- helpers
+# ------------------------------------------------------------- root resolution
 
 def test_root_default_is_wissen(tmp_path, monkeypatch):
     """Without WISSENS_ROOT the root resolves to ~/wissen."""
     monkeypatch.delenv("WISSENS_ROOT", raising=False)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "h"))
     (tmp_path / "h" / "wissen").mkdir(parents=True)
-    assert plugin_api._root() == (tmp_path / "h" / "wissen")
+    assert plugin_api._profile_root() == (tmp_path / "h" / "wissen")
 
 def test_root_uses_env_override(monkeypatch):
     monkeypatch.setenv("WISSENS_ROOT", "/tmp/irgendwo")
-    assert plugin_api._root() == Path("/tmp/irgendwo")
+    assert plugin_api._profile_root() == Path("/tmp/irgendwo")
+
+def test_root_reads_profile_config(tmp_path, monkeypatch):
+    """plugins.wissens-chat.root in the profile config.yaml wins over ~/wissen."""
+    monkeypatch.delenv("WISSENS_ROOT", raising=False)
+    yaml = pytest.importorskip("yaml")
+    home = tmp_path / "h"
+    home.mkdir(parents=True)
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    (home / "config.yaml").write_text(
+        yaml.safe_dump({"plugins": {"wissens-chat": {"root": str(custom)}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "h"))
+    assert plugin_api._profile_root() == custom.resolve()
+
+
+# ------------------------------------------------------------- helpers
 
 def test_title_from_heading():
     assert plugin_api._title_from("# Überschrift\n\nText", "fallback.md") == "Überschrift"

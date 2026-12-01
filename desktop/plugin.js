@@ -11,6 +11,10 @@
  * Locales live in this file (Hermes evaluates plugin.js as one blob and
  * rejects imports except @hermes/plugin-sdk and react, so a sibling i18n
  * module never loads).
+ *
+ * i18n shape: bundles are NESTED objects (PluginLocaleBundles), resolved via
+ * dotted path t('nav.label'). Flat string keys with dots are NOT expanded and
+ * fall through as raw keys — keep every leaf under a real nested key.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ROUTES_AREA, SIDEBAR_NAV_AREA, PALETTE_AREA, host, useQuery, usePluginI18n, GlyphSpinner, Button, Input } from '@hermes/plugin-sdk'
@@ -20,49 +24,75 @@ const PAGE = '/wissens-chat'
 const ID = 'wissens-chat'
 
 const en = {
-  'nav.label': 'Knowledge',
-  'palette.label': 'Open knowledge base',
-  'search.placeholder': 'Search knowledge…',
-  'search.aria': 'Search the knowledge base',
-  'count.notes': (n, root) => `${n} notes · ${root}`,
-  'backend.error': 'Backend unreachable — enable the plugin backend (gateway reload), then retry.',
-  'empty.hits': 'No matches.',
-  'empty.state': 'Pick a note on the left — or search. “Open chat” starts a session on that topic.',
-  'note.error': 'Could not load the note.',
-  'chat.open': 'Open chat on this topic',
-  'chat.opening': 'Opening…',
-  'note.unreadable': (p) => `Could not read note: ${p}`,
-  'prompt.body': (title, path, body, extra) =>
-    `I would like to work on the topic “${title}”.\n\n` +
-    `Context from the knowledge base (${path}):\n\n${body}\n\n` +
-    (extra ? `(More context: ${extra}.)` : ''),
-  'prompt.extraChars': (n) => `another ${n} characters`,
-  'chat.opened': (title) => `Chat opened on “${title}”`,
-  'chat.draft': 'Chat opened — the message is in the input field, press Enter to send',
-  'chat.failed': 'No session available — the text could not be placed'
+  nav: { label: 'Knowledge' },
+  palette: { label: 'Open knowledge base' },
+  search: {
+    placeholder: 'Search knowledge…',
+    aria: 'Search the knowledge base'
+  },
+  count: (n, root) => `${n} notes · ${root}`,
+  backend: {
+    error: 'Knowledge backend unreachable — enable the plugin backend (gateway reload) and retry.',
+    retry: 'Retry'
+  },
+  empty: {
+    hits: 'No matches. Try a different term.',
+    state: 'Pick a note on the left — or search above. “Open chat” starts a new session on that topic.'
+  },
+  note: {
+    error: 'This note could not be loaded. It may have been moved or renamed.',
+    unreadable: (p) => `Could not read note: ${p}`
+  },
+  chat: {
+    open: 'Open chat on this topic',
+    opening: 'Opening…',
+    opened: (title) => `Chat opened on “${title}”`,
+    draft: 'Chat opened — the message is in the input field. Press Enter to send.',
+    failed: 'No session available — the message could not be placed.'
+  },
+  prompt: {
+    body: (title, path, body, extra) =>
+      `I would like to work on the topic “${title}”.\n\n` +
+      `Context from the knowledge base (${path}):\n\n${body}\n\n` +
+      (extra ? `(More context: ${extra}.)` : ''),
+    extraChars: (n) => `another ${n} characters`
+  }
 }
 
 const de = {
-  'nav.label': 'Wissen',
-  'palette.label': 'Wissensdatenbank öffnen',
-  'search.placeholder': 'Wissen durchsuchen…',
-  'search.aria': 'Wissensdatenbank durchsuchen',
-  'count.notes': (n, root) => `${n} Notizen · ${root}`,
-  'backend.error': 'Backend nicht erreichbar — Plugin-Backend laden (Gateway-Reload), dann neu versuchen.',
-  'empty.hits': 'Keine Treffer.',
-  'empty.state': 'Notiz links wählen — oder suchen. „Chat öffnen“ startet direkt eine Session zu diesem Thema.',
-  'note.error': 'Notiz konnte nicht geladen werden.',
-  'chat.open': 'Chat zu diesem Thema öffnen',
-  'chat.opening': 'Öffne…',
-  'note.unreadable': (p) => `Notiz nicht lesbar: ${p}`,
-  'prompt.body': (title, path, body, extra) =>
-    `Ich möchte am Thema „${title}“ arbeiten.\n\n` +
-    `Kontext aus der Wissensdatenbank (${path}):\n\n${body}\n\n` +
-    (extra ? `(Weiterer Kontext: ${extra}.)` : ''),
-  'prompt.extraChars': (n) => `noch ${n} Zeichen`,
-  'chat.opened': (title) => `Chat zu „${title}“ geöffnet`,
-  'chat.draft': 'Chat geöffnet — Nachricht liegt im Eingabefeld, Enter zum Senden',
-  'chat.failed': 'Keine Session verfügbar — Text konnte nicht platziert werden'
+  nav: { label: 'Wissen' },
+  palette: { label: 'Wissensdatenbank öffnen' },
+  search: {
+    placeholder: 'Wissen durchsuchen…',
+    aria: 'Wissensdatenbank durchsuchen'
+  },
+  count: (n, root) => `${n} Notizen · ${root}`,
+  backend: {
+    error: 'Wissens-Backend nicht erreichbar — Plugin-Backend laden (Gateway-Reload), dann erneut versuchen.',
+    retry: 'Erneut versuchen'
+  },
+  empty: {
+    hits: 'Keine Treffer. Anderen Suchbegriff versuchen.',
+    state: 'Links eine Notiz wählen — oder oben suchen. „Chat öffnen“ startet eine neue Session zu diesem Thema.'
+  },
+  note: {
+    error: 'Diese Notiz konnte nicht geladen werden. Möglicherweise wurde sie verschoben oder umbenannt.',
+    unreadable: (p) => `Notiz nicht lesbar: ${p}`
+  },
+  chat: {
+    open: 'Chat zu diesem Thema öffnen',
+    opening: 'Öffne…',
+    opened: (title) => `Chat zu „${title}“ geöffnet`,
+    draft: 'Chat geöffnet — die Nachricht liegt im Eingabefeld. Enter zum Senden.',
+    failed: 'Keine Session verfügbar — die Nachricht konnte nicht platziert werden.'
+  },
+  prompt: {
+    body: (title, path, body, extra) =>
+      `Ich möchte am Thema „${title}“ arbeiten.\n\n` +
+      `Kontext aus der Wissensdatenbank (${path}):\n\n${body}\n\n` +
+      (extra ? `(Weiterer Kontext: ${extra}.)` : ''),
+    extraChars: (n) => `noch ${n} Zeichen`
+  }
 }
 
 const WISSENS_CHAT_LOCALES = { en, de }
@@ -223,7 +253,7 @@ function Workspace({ ctx }) {
           }),
           jsx('span', {
             className: 'text-xs text-(--ui-text-tertiary)',
-            children: list.data ? t('count.notes', list.data.count, list.data.root) : ''
+            children: list.data ? t('count', list.data.count, list.data.root) : ''
           })
         ]
       }),
@@ -232,41 +262,47 @@ function Workspace({ ctx }) {
         className: 'flex min-h-0 flex-1',
         children: [
           // Left column
-          jsx('aside', {
+          jsxs('aside', {
             className: 'flex w-64 shrink-0 flex-col overflow-y-auto border-r border-(--ui-stroke-secondary)',
-            children: list.isLoading
-              ? jsx('div', { className: 'flex flex-1 items-center justify-center p-4', children: jsx(GlyphSpinner, {}) })
-              : list.isError
-                ? jsx('div', { className: 'p-3 text-xs text-(--ui-danger)', children: t('backend.error') })
-                : items === null
-                  ? jsx('div', { className: 'flex-1 space-y-3 p-2', children: flat.map(g => jsxs('div', {
-                      key: g.group,
-                      children: [
-                        jsx('div', { className: 'px-1 py-1 text-[0.6875rem] font-medium uppercase tracking-wide text-(--ui-text-quaternary)', children: g.group }),
-                        jsxs('div', { className: 'space-y-0.5', children: g.items.map(n => jsx('button', {
-                          key: n.path,
-                          type: 'button',
-                          onClick: () => setActive(n.path),
-                          className: `block w-full rounded px-2 py-1.5 text-left transition-colors hover:bg-(--ui-bg-secondary) ${active === n.path ? 'bg-(--ui-bg-secondary)' : ''}`,
-                          children: [
-                            jsx('div', { className: 'truncate text-sm', children: n.title }),
-                            jsx('div', { className: 'truncate text-xs text-(--ui-text-tertiary)', children: n.path })
-                          ]
-                        })) })
-                      ]
-                    })) })
-                  : shownHits.length === 0
-                    ? jsx('div', { className: 'p-3 text-xs text-(--ui-text-tertiary)', children: t('empty.hits') })
-                    : jsx('div', { className: 'space-y-0.5 p-2', children: items.map(h => jsx('button', {
-                        key: h.path,
-                        type: 'button',
-                        onClick: () => setActive(h.path),
-                        className: 'block w-full rounded px-2 py-1.5 text-left hover:bg-(--ui-bg-secondary)',
+            children: [
+              list.isLoading
+                ? jsx('div', { className: 'flex flex-1 items-center justify-center p-4', children: jsx(GlyphSpinner, {}) })
+                : list.isError
+                  ? jsxs('div', { className: 'p-3 text-xs text-(--ui-danger)', children: [t('backend.error'), ' '] })
+                  : items === null
+                    ? jsx('div', { className: 'flex-1 space-y-3 p-2', children: flat.map(g => jsxs('div', {
+                        key: g.group,
                         children: [
-                          jsx('div', { className: 'truncate text-sm', children: h.title }),
-                          jsx('div', { className: 'truncate text-xs text-(--ui-text-tertiary)', children: h.snippet })
+                          jsx('div', { className: 'px-1 py-1 text-[0.6875rem] font-medium uppercase tracking-wide text-(--ui-text-quaternary)', children: g.group }),
+                          jsxs('div', { className: 'space-y-0.5', children: g.items.map(n => jsx('button', {
+                            key: n.path,
+                            type: 'button',
+                            onClick: () => setActive(n.path),
+                            title: n.path,
+                            'aria-label': n.title || n.path,
+                            className: `block w-full rounded px-2 py-1.5 text-left transition-colors hover:bg-(--ui-bg-secondary) ${active === n.path ? 'bg-(--ui-bg-secondary)' : ''}`,
+                            children: [
+                              jsx('div', { className: 'truncate text-sm', children: n.title }),
+                              jsx('div', { className: 'truncate text-xs text-(--ui-text-tertiary)', children: n.path })
+                            ]
+                          })) })
                         ]
                       })) })
+                    : shownHits.length === 0
+                      ? jsx('div', { className: 'p-3 text-xs text-(--ui-text-tertiary)', children: t('empty.hits') })
+                      : jsx('div', { className: 'space-y-0.5 p-2', children: items.map(h => jsx('button', {
+                          key: h.path,
+                          type: 'button',
+                          onClick: () => setActive(h.path),
+                          title: h.path,
+                          'aria-label': h.title || h.path,
+                          className: 'block w-full rounded px-2 py-1.5 text-left hover:bg-(--ui-bg-secondary)',
+                          children: [
+                            jsx('div', { className: 'truncate text-sm', children: h.title }),
+                            jsx('div', { className: 'truncate text-xs text-(--ui-text-tertiary)', children: h.snippet })
+                          ]
+                        })) })
+            ]
           }),
           // Right side
           jsx('main', {
@@ -309,29 +345,28 @@ export default {
   id: ID,
   name: 'Knowledge Chat',
   register(ctx) {
-    const t = ctx.i18n.t
     ctx.i18n.register(WISSENS_CHAT_LOCALES)
-
+    let removeLabels
+    const registerLabels = () => {
+      removeLabels?.()
+      const t = ctx.i18n.t
+      removeLabels = ctx.registerMany([
+        { id: 'nav', area: SIDEBAR_NAV_AREA, data: { path: PAGE, label: t('nav.label'), codicon: 'book' } },
+        { id: 'open', area: PALETTE_AREA, data: {
+          id: `${ID}.open`,
+          label: t('palette.label'),
+          keywords: ['wissen', 'knowledge', 'notizen', 'doku', 'wiki', 'notes'],
+          run: () => host.navigate(PAGE)
+        } }
+      ])
+    }
     ctx.register({
       id: 'page',
       area: ROUTES_AREA,
       data: { path: PAGE },
       render: () => jsx(Workspace, { ctx })
     })
-    ctx.register({
-      id: 'nav',
-      area: SIDEBAR_NAV_AREA,
-      data: { path: PAGE, label: t('nav.label'), codicon: 'book' }
-    })
-    ctx.register({
-      id: 'open',
-      area: PALETTE_AREA,
-      data: {
-        id: `${ID}.open`,
-        label: t('palette.label'),
-        keywords: ['wissen', 'knowledge', 'notizen', 'doku', 'wiki', 'notes'],
-        run: () => host.navigate(PAGE)
-      }
-    })
+    registerLabels()
+    ctx.i18n.onLocaleChange(registerLabels)
   }
 }

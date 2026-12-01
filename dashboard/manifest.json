@@ -2,6 +2,7 @@
   "name": "wissens-chat",
   "label": "Wissens-Chat",
   "description": "Wissensdatenbank: Markdown-Notizen durchsuchen und je Thema einen Chat öffnen",
-  "version": "1.0.0",
-  "api": "plugin_api.py"
+  "version": "1.1.0",
+  "api": "plugin_api.py",
+  "tab": { "hidden": true }
 }
